@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { Calendar, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/lib/auth-context'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 const studentsData = [
   { id: 1, rollNo: '001', name: 'Aarjun Patel', class: '10-A' },
@@ -18,8 +20,20 @@ interface AttendanceRecord {
 }
 
 export default function MarkAttendance() {
+  const { user } = useAuth()
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
   const [attendance, setAttendance] = useState<AttendanceRecord>({})
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  const getStudentsToMarkAttendance = () => {
+    if (user?.role === 'teacher' && user?.className) {
+      return studentsData.filter((s) => s.class === user.className)
+    }
+    return []
+  }
+
+  const students = getStudentsToMarkAttendance()
 
   const toggleAttendance = (studentId: number) => {
     setAttendance((prev) => ({
@@ -30,10 +44,39 @@ export default function MarkAttendance() {
 
   const markAllPresent = () => {
     const newAttendance: AttendanceRecord = {}
-    studentsData.forEach((student) => {
+    students.forEach((student) => {
       newAttendance[student.id] = 'present'
     })
     setAttendance(newAttendance)
+  }
+
+  const handleSaveAttendance = async () => {
+    setSaveMessage(null)
+    setIsSaving(true)
+
+    try {
+      // Mock API call - replace with actual backend
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      setSaveMessage({ type: 'success', text: 'Attendance saved successfully!' })
+      setAttendance({})
+    } catch (error) {
+      setSaveMessage({ type: 'error', text: 'Failed to save attendance. Please try again.' })
+      console.error('Save error:', error)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  if (user?.role !== 'teacher') {
+    return (
+      <div className="p-8">
+        <Alert className="bg-blue-50 border-blue-200">
+          <AlertDescription className="text-blue-800">
+            Only teachers can mark attendance. Your role: {user?.role}
+          </AlertDescription>
+        </Alert>
+      </div>
+    )
   }
 
   return (
@@ -41,8 +84,16 @@ export default function MarkAttendance() {
       {/* Header */}
       <div>
         <h1 className="text-3xl font-bold text-foreground">Mark Attendance</h1>
-        <p className="text-muted-foreground mt-1">Record attendance for today's classes.</p>
+        <p className="text-muted-foreground mt-1">Record attendance for {user?.className} on today's date.</p>
       </div>
+
+      {saveMessage && (
+        <Alert className={saveMessage.type === 'success' ? 'bg-green-50 border-green-200' : 'bg-destructive/10 border-destructive/20'}>
+          <AlertDescription className={saveMessage.type === 'success' ? 'text-green-800' : 'text-destructive'}>
+            {saveMessage.text}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Date Picker and Action */}
       <div className="flex flex-col md:flex-row items-center gap-4">
@@ -58,6 +109,7 @@ export default function MarkAttendance() {
         <Button
           onClick={markAllPresent}
           className="flex items-center gap-2 bg-green-600 hover:bg-green-700"
+          disabled={isSaving}
         >
           <Check className="w-5 h-5" />
           Mark All Present
@@ -66,7 +118,7 @@ export default function MarkAttendance() {
 
       {/* Students List */}
       <div className="space-y-3">
-        {studentsData.map((student) => (
+        {students.map((student) => (
           <div
             key={student.id}
             className="bg-card border border-border rounded-lg p-4 flex items-center justify-between hover:shadow-sm transition-shadow"
@@ -79,20 +131,22 @@ export default function MarkAttendance() {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => toggleAttendance(student.id)}
+                disabled={isSaving}
                 className={`px-6 py-2 rounded-lg font-medium transition-all ${
                   attendance[student.id] === 'present'
                     ? 'bg-green-600 text-white'
-                    : 'bg-muted text-muted-foreground hover:bg-muted'
+                    : 'bg-muted text-muted-foreground hover:bg-muted disabled:opacity-50'
                 }`}
               >
                 Present
               </button>
               <button
                 onClick={() => toggleAttendance(student.id)}
+                disabled={isSaving}
                 className={`px-6 py-2 rounded-lg font-medium transition-all ${
                   attendance[student.id] === 'absent'
                     ? 'bg-red-600 text-white'
-                    : 'bg-muted text-muted-foreground hover:bg-muted'
+                    : 'bg-muted text-muted-foreground hover:bg-muted disabled:opacity-50'
                 }`}
               >
                 Absent
@@ -103,8 +157,12 @@ export default function MarkAttendance() {
       </div>
 
       {/* Save Button */}
-      <Button className="w-full bg-primary hover:bg-primary/90 py-3 text-base">
-        Save Attendance
+      <Button 
+        onClick={handleSaveAttendance}
+        disabled={isSaving || Object.keys(attendance).length === 0}
+        className="w-full bg-primary hover:bg-primary/90 py-3 text-base"
+      >
+        {isSaving ? 'Saving...' : 'Save Attendance'}
       </Button>
     </div>
   )

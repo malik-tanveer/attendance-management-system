@@ -1,21 +1,39 @@
 'use client'
 
 import { LayoutDashboard, Users, CheckCircle2, BarChart3, SettingsIcon } from 'lucide-react'
+import { useAuth } from '@/lib/auth-context'
 
 interface SidebarProps {
   currentPage: string
   onPageChange: (page: string) => void
 }
 
-const menuItems = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'students', label: 'Students', icon: Users },
-  { id: 'mark-attendance', label: 'Mark Attendance', icon: CheckCircle2 },
-  { id: 'reports', label: 'Reports', icon: BarChart3 },
-  { id: 'settings', label: 'Settings', icon: SettingsIcon },
-]
+const menuItemsByRole = {
+  student: [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'reports', label: 'My Attendance', icon: BarChart3 },
+    { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  ],
+  teacher: [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'students', label: 'Students', icon: Users },
+    { id: 'mark-attendance', label: 'Mark Attendance', icon: CheckCircle2 },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
+    { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  ],
+  professor: [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'students', label: 'All Students', icon: Users },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
+    { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  ],
+}
 
 export default function Sidebar({ currentPage, onPageChange }: SidebarProps) {
+  const { user } = useAuth()
+  
+  const menuItems = user ? menuItemsByRole[user.role] : []
+
   return (
     <aside className="w-64 bg-card border-r border-border flex flex-col">
       {/* Logo */}
