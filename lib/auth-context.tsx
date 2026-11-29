@@ -1,7 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, deleteUser, setPersistence, browserLocalPersistence, browserSessionPersistence } from 'firebase/auth'
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, sendEmailVerification, updateProfile as updateAuthProfile } from 'firebase/auth'
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
 import { AuthContextType, User } from './auth-types'
 import { firebaseAuth, firestore } from './firebase'
@@ -58,38 +58,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register: AuthContextType['register'] = async (email, password, name, role, className) => {
     if (!firebaseAuth || !firestore) throw new Error('Firebase is not configured. Add the Firebase keys to .env.local first.')
-    if (role !== 'student' && role !== 'teacher') throw new Error('School administration accounts are assigned by the Principal.')
+    if (role !== 'student') throw new Error('Staff roles can only be assigned through a Principal invitation.')
     setIsLoading(true)
     try {
       const normalizedEmail = email.trim().toLowerCase()
-      let assignedRole: User['role'] = 'student'
-      let assignedClass: string | undefined = className
-      let assignedClassLevel: number | undefined
-      let subjects: string[] = []
-      let timeSlots: string[] = []
       const credential = await createUserWithEmailAndPassword(firebaseAuth, normalizedEmail, password)
-      if (role === 'teacher') {
-        const inviteRef = doc(firestore, 'staffInvites', normalizedEmail)
-        const invite = await getDoc(inviteRef).catch(async () => {
-          await deleteUser(credential.user)
-          throw new Error('Could not read your invitation. Please contact your Principal.')
-        })
-        if (!invite.exists()) {
-          await deleteUser(credential.user)
-          throw new Error('No invitation found for this email. Ask your Principal to add you first.')
-        }
-        assignedRole = invite.data().role as User['role']
-        assignedClass = invite.data().className
-        assignedClassLevel = invite.data().classLevel
-        subjects = invite.data().subjects || []
-        timeSlots = invite.data().timeSlots || []
-      }
-      const profile: User = { id: credential.user.uid, email: normalizedEmail, name, role: assignedRole, className: assignedClass, classLevel: assignedClassLevel || (className ? Number(className.match(/\d+/)?.[0]) : undefined), subjects, timeSlots, createdAt: new Date().toISOString() }
+      const profile: User = { id: credential.user.uid, email: normalizedEmail, name, role: 'student', studentId: credential.user.uid, schoolId: 'default-school', academicSession: `${new Date().getFullYear()}-${new Date().getFullYear()+1}`, permissions: [], createdAt: new Date().toISOString() }
       await setDoc(doc(firestore, 'users', credential.user.uid), profile)
-      if (role === 'student') await setDoc(doc(firestore, 'students', credential.user.uid), { name, email: normalizedEmail, className, classLevel: Number(className?.match(/\d+/)?.[0] || 1), section: className?.split('-')[1] || 'A', rollNo: credential.user.uid.slice(-6), guardianPhone: '', createdAt: new Date().toISOString(), schoolId: 'default-school', accountId: credential.user.uid })
-      if (role === 'teacher') await updateDoc(doc(firestore, 'staffInvites', normalizedEmail), { claimedUid: credential.user.uid, status: 'active' })
+      await setDoc(doc(firestore, 'students', credential.user.uid), { ...profile, guardianPhone: '', schoolId: 'default-school', accountId: credential.user.uid })
       setUser(profile)
     } finally { setIsLoading(false) }
+  }
+
+  const startStaffRegistration: AuthContextType['startStaffRegistration'] = async (email, password, name, invitationToken) => {
+    if (!firebaseAuth) throw new Error('Firebase is not configured.')
+    const credential = await createUserWithEmailAndPassword(firebaseAuth, email.trim().toLowerCase(), password)
+    await updateAuthProfile(credential.user, { displayName: name.trim() })
+    await sendEmailVerification(credential.user, { url: `${window.location.origin}/register?invite=${encodeURIComponent(invitationToken)}` })
+  }
+
+  const acceptInvitation: AuthContextType['acceptInvitation'] = async (invitationToken) => {
+    if (!firebaseAuth?.currentUser) throw new Error('Create an account with the invited email first.')
+    await firebaseAuth.currentUser.reload()
+    const account = firebaseAuth.currentUser
+    if (!account.emailVerified) throw new Error('Verify the invited email before activating this account.')
+    const idToken = await account.getIdToken(true)
+    const response = await fetch('/api/invitations/accept', { method: 'POST', headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: invitationToken }) })
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Invitation could not be accepted.')
+    const profile = result as User
+    setUser(profile)
+    return profile
   }
 
   const logout = async () => {
@@ -97,14 +96,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null); localStorage.removeItem('user')
   }
 
-  const updateProfile = async (name: string, className?: string) => {
+  const updateProfile = async (name: string, className?: string, contactPhone?: string) => {
     if (!user) return
-    const updates = { name, className: firebaseAuth ? user.className : className }
-    if (firestore && user.id) await updateDoc(doc(firestore, 'users', user.id), { name })
+    if (user.role === 'student') throw new Error('Student account details are managed by the school. Request a correction from administration.')
+    const updates = { name, className: firebaseAuth ? user.className : className, contactPhone }
+    if (firestore && user.id) await updateDoc(doc(firestore, 'users', user.id), { name, contactPhone })
     const updated = { ...user, ...updates }; setUser(updated); localStorage.setItem('user', JSON.stringify(updated))
   }
 
-  return <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, login, register, logout, updateProfile }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, login, register, startStaffRegistration, acceptInvitation, logout, updateProfile }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

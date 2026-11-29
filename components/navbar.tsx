@@ -1,109 +1,12 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { Moon, Sun, User, LogOut, Settings } from 'lucide-react'
-import { useAuth } from '@/lib/auth-context'
+import { Menu, Moon, Sun } from 'lucide-react'
+import { getPortalLabel } from '@/lib/portal-navigation'
+import { UserRole } from '@/lib/auth-types'
 
-interface NavbarProps {
-  theme: 'light' | 'dark'
-  onThemeToggle: () => void
-}
-
-export default function Navbar({ theme, onThemeToggle }: NavbarProps) {
-  const router = useRouter()
-  const { user, logout } = useAuth()
-  const [showDropdown, setShowDropdown] = useState(false)
-
-  const handleLogout = async () => {
-    await logout()
-    router.push('/login')
-  }
-
-  const getRoleColor = (role: string) => {
-    switch (role) {
-      case 'student':
-        return 'bg-blue-100 text-blue-800'
-      case 'teacher':
-        return 'bg-green-100 text-green-800'
-      case 'principal':
-      case 'admin':
-      case 'coordinator':
-        return 'bg-purple-100 text-purple-800'
-      default:
-        return 'bg-gray-100 text-gray-800'
-    }
-  }
-
-  return (
-    <nav className="bg-card border-b border-border px-6 py-4 flex items-center justify-between">
-      <div className="flex items-center gap-2"><img src="/IMG-20251206-WA0016.jpg" alt="" className="w-8 h-8 rounded-lg object-cover"/><h2 className="text-lg font-semibold text-foreground">AttendHub</h2></div>
-      
-      <div className="flex items-center gap-4">
-        <button
-          onClick={onThemeToggle}
-          className="p-2 hover:bg-muted rounded-lg transition-colors"
-          aria-label="Toggle theme"
-        >
-          {theme === 'light' ? (
-            <Moon className="w-5 h-5 text-foreground" />
-          ) : (
-            <Sun className="w-5 h-5 text-foreground" />
-          )}
-        </button>
-
-        {user && (
-          <div className="relative">
-            <button
-              onClick={() => setShowDropdown(!showDropdown)}
-              className="flex items-center gap-2 p-2 hover:bg-muted rounded-lg transition-colors"
-              aria-label="User menu"
-            >
-              <div className="h-8 w-8 bg-primary rounded-full flex items-center justify-center">
-                <span className="text-xs font-semibold text-primary-foreground">
-                  {user.name.split(' ').map(n => n[0]).join('').toUpperCase()}
-                </span>
-              </div>
-              <div className="flex flex-col items-start">
-                <span className="text-sm font-medium text-foreground">{user.name}</span>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${getRoleColor(user.role)}`}>
-                  {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
-                </span>
-              </div>
-            </button>
-
-            {/* Dropdown Menu */}
-            {showDropdown && (
-              <div className="absolute right-0 mt-2 w-48 bg-card border border-border rounded-lg shadow-lg z-50">
-                <div className="p-4 border-b border-border">
-                  <p className="text-sm font-medium text-foreground">{user.name}</p>
-                  <p className="text-xs text-muted-foreground">{user.email}</p>
-                  {user.className && (
-                    <p className="text-xs text-muted-foreground">{user.className}</p>
-                  )}
-                </div>
-                <button
-                  onClick={() => {
-                    router.push('/settings')
-                    setShowDropdown(false)
-                  }}
-                  className="w-full flex items-center gap-2 px-4 py-2 text-sm text-foreground hover:bg-muted transition-colors border-b border-border"
-                >
-                  <Settings className="w-4 h-4" />
-                  Profile Settings
-                </button>
-                <button
-                  onClick={handleLogout}
-                  className="w-full flex items-center gap-2 px-4 py-2 text-sm text-destructive hover:bg-destructive/10 transition-colors"
-                >
-                  <LogOut className="w-4 h-4" />
-                  Logout
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </nav>
-  )
+export default function Navbar({theme,onThemeToggle,onMobileMenu,currentPage,role}:{theme:'light'|'dark';onThemeToggle:()=>void;onMobileMenu:()=>void;currentPage:string;role:UserRole}){
+ return <header className="sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between border-b border-[#dce7e8] bg-white/95 px-4 backdrop-blur md:px-7">
+  <div className="flex min-w-0 items-center gap-3"><button onClick={onMobileMenu} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Open navigation"><Menu size={20}/></button><div className="min-w-0"><div className="flex items-center gap-2 text-xs text-slate-400"><span className="hidden sm:inline">{role[0].toUpperCase()+role.slice(1)} portal</span><span className="hidden sm:inline">/</span><span className="truncate font-semibold text-[#376970]">{getPortalLabel(currentPage)}</span></div><h1 className="truncate text-sm font-semibold text-[#0b2e33] sm:hidden">{getPortalLabel(currentPage)}</h1></div></div>
+  <button onClick={onThemeToggle} className="rounded-xl border border-[#e1e9e9] p-2.5 text-slate-500 transition hover:bg-[#f3f7f7] hover:text-[#0b2e33]" aria-label={theme==='light'?'Switch to dark theme':'Switch to light theme'}>{theme==='light'?<Moon size={17}/>:<Sun size={17}/>}</button>
+ </header>
 }
