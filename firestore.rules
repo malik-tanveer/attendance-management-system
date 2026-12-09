@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function roleIs(role) { return signedIn() && me().role == role; }
+    function schoolStaff() { return signedIn() && me().role in ['principal', 'admin', 'coordinator']; }
+    function schoolManager() { return roleIs('principal') || roleIs('admin'); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || schoolStaff());
+      allow create: if signedIn() && request.auth.uid == uid && (
+        (request.resource.data.role == 'student' && request.resource.data.email == request.auth.token.email) ||
+        (exists(/databases/$(database)/documents/staffInvites/$(request.auth.token.email)) &&
+         get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email)).data.role == request.resource.data.role &&
+         request.resource.data.email == request.auth.token.email)
+      );
+      allow update: if (signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role && request.resource.data.email == resource.data.email && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])) || roleIs('principal');
+      allow delete: if roleIs('principal');
+    }
+
+    match /staffInvites/{email} {
+      allow read: if schoolStaff() || (signedIn() && request.auth.token.email == email);
+      allow create, delete: if roleIs('principal');
+      allow update: if roleIs('principal') || (signedIn() && request.auth.token.email == email && request.resource.data.claimedUid == request.auth.uid && request.resource.data.role == resource.data.role);
+      allow delete: if roleIs('principal') || (signedIn() && request.auth.token.email == email && exists(/databases/$(database)/documents/users/$(request.auth.uid)));
+    }
+
+    match /students/{studentId} {
+      allow read: if signedIn() && (schoolStaff() ||
+        (roleIs('teacher') && resource.data.classLevel == me().classLevel) ||
+        (roleIs('student') && resource.data.accountId == request.auth.uid));
+      allow create: if signedIn() && (
+        (roleIs('student') && request.resource.data.accountId == request.auth.uid) ||
+        (schoolManager()) ||
+        (roleIs('teacher') && request.resource.data.classLevel == me().classLevel)
+      );
+      allow update: if schoolManager() || (roleIs('teacher') && resource.data.classLevel == me().classLevel && request.resource.data.classLevel == me().classLevel);
+      allow delete: if schoolManager();
+    }
+
+    match /attendance/{recordId} {
+      allow read: if signedIn() && (schoolStaff() ||
+        (roleIs('teacher') && resource.data.classLevel == me().classLevel) ||
+        (roleIs('student') && resource.data.studentId == request.auth.uid));
+      allow create, update: if schoolManager() || (roleIs('teacher') && request.resource.data.classLevel == me().classLevel);
+      allow delete: if schoolManager();
+    }
+
+    match /classrooms/{classId} {
+      allow read: if schoolStaff() || roleIs('teacher');
+      allow create, update, delete: if roleIs('principal');
+    }
+
+    match /schedules/{scheduleId} {
+      allow read: if signedIn();
+      allow create, update, delete: if roleIs('principal') || roleIs('coordinator');
+    }
+  }
+}

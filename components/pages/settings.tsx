@@ -5,6 +5,8 @@ import { Save, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuth } from '@/lib/auth-context'
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth'
+import { firebaseAuth } from '@/lib/firebase'
 
 export default function Settings() {
   const { user, updateProfile } = useAuth()
@@ -59,8 +61,10 @@ export default function Settings() {
     setIsLoading(true)
 
     try {
-      // Mock password change - replace with actual API call
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      if (!firebaseAuth?.currentUser || !user?.email) throw new Error('Password updates require a Firebase account.')
+      const credential = EmailAuthProvider.credential(user.email, formData.currentPassword)
+      await reauthenticateWithCredential(firebaseAuth.currentUser, credential)
+      await updatePassword(firebaseAuth.currentUser, formData.newPassword)
       setMessage({ type: 'success', text: 'Password changed successfully!' })
       setFormData((prev) => ({
         ...prev,
@@ -69,7 +73,7 @@ export default function Settings() {
         confirmPassword: '',
       }))
     } catch (error) {
-      setMessage({ type: 'error', text: 'Failed to change password' })
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Failed to change password' })
       console.error('Password change error:', error)
     } finally {
       setIsLoading(false)
@@ -107,7 +111,7 @@ export default function Settings() {
               <p className="text-sm font-medium text-foreground">{user?.name}</p>
               <p className="text-xs text-muted-foreground">{user?.email}</p>
               <span className="inline-block mt-1 px-2 py-1 rounded-full text-xs font-semibold bg-primary/20 text-primary">
-                {user?.role.charAt(0).toUpperCase() + user?.role.slice(1)}
+                {user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : ''}
               </span>
             </div>
           </div>
@@ -143,6 +147,7 @@ export default function Settings() {
               <input
                 type="text"
                 value={formData.className}
+                disabled={Boolean(firebaseAuth)}
                 onChange={(e) => handleChange('className', e.target.value)}
                 placeholder={user?.role === 'student' ? 'e.g., Class 10-A' : 'e.g., Class 10-A'}
                 className="w-full px-4 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"

@@ -26,7 +26,9 @@ export default function Navbar({ theme, onThemeToggle }: NavbarProps) {
         return 'bg-blue-100 text-blue-800'
       case 'teacher':
         return 'bg-green-100 text-green-800'
-      case 'professor':
+      case 'principal':
+      case 'admin':
+      case 'coordinator':
         return 'bg-purple-100 text-purple-800'
       default:
         return 'bg-gray-100 text-gray-800'
@@ -35,7 +37,7 @@ export default function Navbar({ theme, onThemeToggle }: NavbarProps) {
 
   return (
     <nav className="bg-card border-b border-border px-6 py-4 flex items-center justify-between">
-      <h2 className="text-xl font-semibold text-foreground">Attendance System</h2>
+      <div className="flex items-center gap-2"><img src="/IMG-20251206-WA0016.jpg" alt="" className="w-8 h-8 rounded-lg object-cover"/><h2 className="text-lg font-semibold text-foreground">AttendHub</h2></div>
       
       <div className="flex items-center gap-4">
         <button

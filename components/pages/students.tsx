@@ -1,148 +1,28 @@
 'use client'
 
-import { useState } from 'react'
-import { Plus, Search, Filter } from 'lucide-react'
-import StudentModal from '@/components/student-modal'
-import { Button } from '@/components/ui/button'
+import { useEffect, useMemo, useState } from 'react'
+import { addDoc, collection, getDocs, query, where } from 'firebase/firestore'
+import { Download, Plus, Search, X } from 'lucide-react'
+import { firestore, firebaseConfigured } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth-context'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 
-const studentsData = [
-  { id: 1, rollNo: '001', name: 'Aarjun Patel', class: '10-A', status: 'Active' },
-  { id: 2, rollNo: '002', name: 'Bhavna Singh', class: '10-A', status: 'Active' },
-  { id: 3, rollNo: '003', name: 'Chirag Sharma', class: '10-B', status: 'Active' },
-  { id: 4, rollNo: '004', name: 'Diya Verma', class: '10-B', status: 'Active' },
-  { id: 5, rollNo: '005', name: 'Eshan Kumar', class: '10-C', status: 'Inactive' },
-  { id: 6, rollNo: '006', name: 'Fiona Das', class: '10-C', status: 'Active' },
-]
+type Student = { id:string; name:string; rollNo:string; classLevel:number; section:string; email:string; guardianPhone:string; createdAt:string }
+const grades = Array.from({length:12},(_,i)=>i+1)
+const empty = {name:'',rollNo:'',classLevel:'1',section:'A',email:'',guardianPhone:''}
 
 export default function Students() {
-  const { user } = useAuth()
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedClass, setSelectedClass] = useState('all')
-  const [isModalOpen, setIsModalOpen] = useState(false)
-
-  const getFilteredStudents = () => {
-    let students = studentsData
-    
-    // Teachers only see students in their class
-    if (user?.role === 'teacher' && user?.className) {
-      students = students.filter((s) => s.class === user.className)
-    }
-    // Professors see all students
-
-    const matchesSearch = (student: any) =>
-      student.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      student.rollNo.includes(searchTerm)
-    const matchesClass = (student: any) =>
-      selectedClass === 'all' || student.class === selectedClass
-
-    return students.filter((s) => matchesSearch(s) && matchesClass(s))
-  }
-
-  const filteredStudents = getFilteredStudents()
-  const classes = user?.role === 'professor' 
-    ? ['10-A', '10-B', '10-C']
-    : user?.className ? [user.className] : []
-
-  return (
-    <div className="p-8 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">
-            {user?.role === 'professor' ? 'All Students' : 'Students'}
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            {user?.role === 'professor' 
-              ? 'View and manage all students in the school.'
-              : `Manage student information for ${user?.className}.`}
-          </p>
-        </div>
-        {user?.role === 'professor' && (
-          <Button
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 bg-primary hover:bg-primary/90"
-          >
-            <Plus className="w-5 h-5" />
-            Add Student
-          </Button>
-        )}
-      </div>
-
-      {/* Search and Filter */}
-      <div className="flex flex-col md:flex-row gap-4">
-        <div className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search by name or roll number..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-border rounded-lg bg-background text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-          />
-        </div>
-        {classes.length > 1 && (
-          <div className="flex items-center gap-2">
-            <Filter className="w-5 h-5 text-muted-foreground" />
-            <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
-              className="px-4 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-              <option value="all">All Classes</option>
-              {classes.map((cls) => (
-                <option key={cls} value={cls}>{cls}</option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
-      {/* Table */}
-      <div className="bg-card rounded-lg border border-border overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border bg-muted">
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Roll No</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Name</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Class</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Status</th>
-                {user?.role === 'professor' && (
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Actions</th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {filteredStudents.map((student) => (
-                <tr key={student.id} className="border-b border-border hover:bg-muted/50 transition-colors">
-                  <td className="px-6 py-4 text-sm text-foreground">{student.rollNo}</td>
-                  <td className="px-6 py-4 text-sm text-foreground">{student.name}</td>
-                  <td className="px-6 py-4 text-sm text-foreground">{student.class}</td>
-                  <td className="px-6 py-4 text-sm">
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      student.status === 'Active'
-                        ? 'bg-green-100 dark:bg-green-950 text-green-800 dark:text-green-300'
-                        : 'bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-300'
-                    }`}>
-                      {student.status}
-                    </span>
-                  </td>
-                  {user?.role === 'professor' && (
-                    <td className="px-6 py-4 text-sm">
-                      <button className="text-primary hover:underline">Edit</button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Modal */}
-      {isModalOpen && <StudentModal onClose={() => setIsModalOpen(false)} />}
-    </div>
-  )
+  const {user}=useAuth(); const [students,setStudents]=useState<Student[]>([]); const [search,setSearch]=useState(''); const [grade,setGrade]=useState('all'); const [open,setOpen]=useState(false); const [form,setForm]=useState(empty); const [error,setError]=useState(''); const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false)
+  async function load(){if(!firestore)return;try{const base=collection(firestore,'students');const snap=user?.role==='teacher'&&user.classLevel?await getDocs(query(base,where('classLevel','==',user.classLevel))):await getDocs(base);setStudents(snap.docs.map(d=>({id:d.id,...d.data()} as Student)))}catch(e){setError(e instanceof Error?e.message:'Could not load students. Check Firestore rules.') }}
+  useEffect(()=>{load()},[user?.id,user?.classLevel])
+  const filtered=useMemo(()=>students.filter(s=>(grade==='all'||String(s.classLevel)===grade)&&`${s.name} ${s.rollNo} ${s.email}`.toLowerCase().includes(search.toLowerCase())),[students,grade,search])
+  async function save(e:React.FormEvent){e.preventDefault();setError('');setMessage('');setBusy(true);const student={...form,classLevel:Number(form.classLevel),teacherId:user?.id,schoolId:user?.schoolId||'default-school',createdAt:new Date().toISOString()};try{if(!firestore)throw new Error('Connect Firebase to save student records.');await addDoc(collection(firestore,'students'),student);setForm(empty);setOpen(false);setMessage('Student record and card created.');await load()}catch(e){setError(e instanceof Error?e.message:'Could not save student')}finally{setBusy(false)}}
+  const canAdd=user?.role==='teacher'||user?.role==='principal'||user?.role==='admin'
+  function exportCsv(){const rows=[['Roll number','Name','Class','Email','Guardian phone'],...filtered.map(s=>[s.rollNo,s.name,`Class ${s.classLevel}-${s.section}`,s.email,s.guardianPhone])];const csv=rows.map(r=>r.map(x=>`"${String(x||'').replaceAll('"','""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='students.csv';a.click();URL.revokeObjectURL(a.href)}
+  function printCard(student:Student){const popup=window.open('','_blank','width=460,height=340');if(!popup){setError('Allow pop-ups in your browser to print student cards.');return}const safe=(value:string)=>value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]||char));popup.document.write(`<!doctype html><html><head><title>Student card · ${safe(student.name)}</title><style>*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f5f9f9;padding:24px;color:#0b2e33}.card{width:390px;border-radius:18px;overflow:hidden;border:1px solid #d9e5e6;background:white}.head{background:#0b2e33;color:white;padding:18px 20px;display:flex;align-items:center;gap:12px}.head img{width:42px;height:42px;object-fit:cover;border-radius:9px}.brand{font-weight:700}.sub{font-size:11px;color:#b8e3e9;margin-top:3px}.body{padding:22px}.label{font-size:10px;letter-spacing:2px;color:#4f7c82;font-weight:bold}.name{font-size:22px;font-weight:bold;margin:8px 0 18px}.row{border-top:1px solid #d9e5e6;padding-top:12px;display:flex;justify-content:space-between;font-size:12px}.row b{font-size:13px}.foot{background:#eaf4f5;color:#376970;padding:10px 20px;font-size:10px}@media print{body{background:white;padding:0}}</style></head><body><article class="card"><header class="head"><img src="${window.location.origin}/IMG-20251206-WA0016.jpg"><div><div class="brand">AttendHub</div><div class="sub">STUDENT IDENTITY CARD</div></div></header><section class="body"><div class="label">STUDENT</div><div class="name">${safe(student.name)}</div><div class="row"><span>Class</span><b>${safe(`${student.classLevel}-${student.section}`)}</b></div><div class="row" style="margin-top:10px"><span>Roll number</span><b>${safe(student.rollNo)}</b></div></section><footer class="foot">School Attendance Portal · ${safe(student.email||'')}</footer></article></body></html>`);popup.document.close();setTimeout(()=>{popup.print();popup.close()},250)}
+  return <div className="p-6 md:p-9 space-y-6"><div className="flex flex-wrap justify-between gap-4 items-end"><div><p className="text-xs tracking-[.18em] uppercase font-bold text-[#4f7c82]">Directory · Grades 1–12</p><h1 className="text-3xl font-bold text-[#0b2e33] mt-2">Students & cards</h1><p className="mt-2 text-slate-500">Manage class rosters and print student identity cards.</p></div><div className="flex gap-2">{canAdd&&<button onClick={()=>setOpen(true)} className="rounded-xl bg-[#0b2e33] text-white px-4 py-2.5 font-semibold inline-flex gap-2 items-center"><Plus size={18}/> Add student</button>}<button onClick={exportCsv} className="rounded-xl border px-4 py-2.5 text-sm font-semibold inline-flex gap-2 items-center"><Download size={17}/> Export</button></div></div>
+    {!firebaseConfigured&&<div className="rounded-xl bg-[#eaf4f5] p-4 text-sm text-[#376970]">Demo preview: connect Firebase to load and save real school records.</div>}{message&&<div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{message}</div>}{error&&<div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+    <div className="flex flex-col sm:flex-row gap-3"><div className="relative flex-1"><Search className="absolute left-3 top-3 text-slate-400" size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, roll number or email" className="w-full rounded-xl border bg-white py-2.5 pl-10 pr-3"/></div><select value={grade} onChange={e=>setGrade(e.target.value)} className="rounded-xl border bg-white px-4 py-2.5"><option value="all">All grades</option>{grades.map(g=><option key={g} value={g}>Class {g}</option>)}</select></div>
+    <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">{filtered.map(s=><article key={s.id} className="rounded-2xl border border-[#d8e7e8] bg-white p-5 shadow-sm"><div className="flex items-start justify-between"><div className="w-12 h-12 rounded-xl bg-[#e5f3f4] flex items-center justify-center text-[#376970] font-bold">{s.name.split(' ').map(v=>v[0]).slice(0,2).join('').toUpperCase()}</div><button onClick={()=>printCard(s)} className="text-xs font-semibold text-[#376970] hover:underline"><Download size={14} className="inline mr-1"/>Print card</button></div><h2 className="mt-4 font-bold text-lg text-[#0b2e33]">{s.name}</h2><p className="text-sm text-slate-500">Roll no. {s.rollNo}</p><div className="mt-4 pt-4 border-t flex justify-between text-sm"><span className="text-slate-500">Class</span><b>{s.classLevel}-{s.section}</b></div>{s.email&&<p className="mt-2 text-sm text-slate-500 truncate">{s.email}</p>}</article>)}{firebaseConfigured&&filtered.length===0&&<div className="col-span-full rounded-2xl border border-dashed p-10 text-center text-slate-500">No student records match. Add the first student to get started.</div>}</div>
+    {open&&<div className="fixed inset-0 z-50 bg-[#071f22]/50 flex items-center justify-center p-4"><form onSubmit={save} className="w-full max-w-lg bg-white rounded-2xl p-6 shadow-xl"><div className="flex justify-between"><div><h2 className="text-xl font-bold text-[#0b2e33]">Create student card</h2><p className="text-sm text-slate-500 mt-1">Add a student to a class roster.</p></div><button type="button" onClick={()=>setOpen(false)}><X/></button></div><div className="grid sm:grid-cols-2 gap-4 mt-6">{([{key:'name',label:'Full name',type:'text'},{key:'rollNo',label:'Roll number',type:'text'},{key:'email',label:'Student email (optional)',type:'email'},{key:'guardianPhone',label:'Guardian phone',type:'tel'}] as const).map(f=><label key={f.key} className="text-sm font-medium text-slate-700">{f.label}<input required={f.key==='name'||f.key==='rollNo'} type={f.type} value={form[f.key]} onChange={e=>setForm({...form,[f.key]:e.target.value})} className="mt-1.5 w-full rounded-lg border p-2.5"/></label>)}<label className="text-sm font-medium">Class<select value={form.classLevel} onChange={e=>setForm({...form,classLevel:e.target.value})} className="mt-1.5 w-full rounded-lg border p-2.5">{grades.map(g=><option key={g} value={g}>Class {g}</option>)}</select></label><label className="text-sm font-medium">Section<input value={form.section} onChange={e=>setForm({...form,section:e.target.value.toUpperCase()})} className="mt-1.5 w-full rounded-lg border p-2.5" maxLength={3}/></label></div>{error&&<p className="text-sm text-red-700 mt-3">{error}</p>}<button disabled={busy} className="mt-6 w-full rounded-xl bg-[#0b2e33] text-white py-3 font-semibold">{busy?'Saving…':'Save student & create card'}</button></form></div>}
+  </div>
 }

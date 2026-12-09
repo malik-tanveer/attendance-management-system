@@ -18,7 +18,7 @@ export default function RegisterPage() {
     email: '',
     password: '',
     confirmPassword: '',
-    role: 'student' as 'student' | 'teacher' | 'professor',
+    role: 'student' as 'student' | 'teacher',
     className: '',
   })
   const [error, setError] = useState('')
@@ -43,7 +43,7 @@ export default function RegisterPage() {
       return
     }
 
-    if (formData.role !== 'professor' && !formData.className) {
+    if (formData.role === 'student' && !formData.className) {
       setError('Please select a class')
       return
     }
@@ -60,7 +60,7 @@ export default function RegisterPage() {
       )
       router.push('/dashboard')
     } catch (err) {
-      setError('Registration failed. Please try again.')
+      setError(err instanceof Error ? err.message : 'Registration failed. Please try again.')
       console.error('Registration error:', err)
     } finally {
       setIsLoading(false)
@@ -128,22 +128,22 @@ export default function RegisterPage() {
                 >
                   <option value="student">Student</option>
                   <option value="teacher">Teacher</option>
-                  <option value="professor">Professor</option>
                 </select>
               </div>
 
-              {formData.role !== 'professor' && (
+              {formData.role === 'student' && (
                 <div>
                   <label className="text-sm font-medium text-foreground mb-1.5 block">Class</label>
-                  <Input
-                    type="text"
+                  <select
                     name="className"
-                    placeholder="e.g., Class 10-A"
                     value={formData.className}
                     onChange={handleChange}
                     disabled={isLoading}
-                    className="bg-background"
-                  />
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Select class</option>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((grade) => <option key={grade} value={`Class ${grade}-A`}>Class {grade}-A</option>)}
+                  </select>
                 </div>
               )}
 
@@ -183,6 +183,8 @@ export default function RegisterPage() {
                 {isLoading ? 'Creating Account...' : 'Create Account'}
               </Button>
             </form>
+
+            {formData.role === 'teacher' && <p className="mt-3 text-center text-xs text-muted-foreground">Teacher registration requires an invitation from your Principal.</p>}
 
             <p className="mt-4 text-center text-sm text-muted-foreground">
               Already have an account?{' '}

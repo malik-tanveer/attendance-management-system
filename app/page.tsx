@@ -8,6 +8,8 @@ import Students from '@/components/pages/students'
 import MarkAttendance from '@/components/pages/mark-attendance'
 import Reports from '@/components/pages/reports'
 import Settings from '@/components/pages/settings'
+import Statistics from '@/components/pages/statistics'
+import SchoolManagement from '@/components/pages/school-management'
 import Navbar from '@/components/navbar'
 import { ProtectedRoute } from '@/lib/route-guards'
 import { useAuth } from '@/lib/auth-context'
@@ -64,6 +66,12 @@ export default function Home() {
         return <Reports />
       case 'settings':
         return <Settings />
+      case 'statistics':
+        return <Statistics />
+      case 'staff':
+        return <SchoolManagement section="staff" />
+      case 'schedule':
+        return <SchoolManagement section="schedule" />
       default:
         return <Dashboard />
     }

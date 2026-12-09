@@ -23,13 +23,13 @@ export const DEMO_USERS: Record<string, { password: string; user: User }> = {
       createdAt: new Date('2023-06-20'),
     },
   },
-  'professor@example.com': {
-    password: 'professor123',
+  'principal@example.com': {
+    password: 'principal123',
     user: {
       id: '3',
-      email: 'professor@example.com',
-      name: 'Dr. Professor',
-      role: 'professor',
+      email: 'principal@example.com',
+      name: 'School Principal',
+      role: 'principal',
       createdAt: new Date('2022-03-10'),
     },
   },
